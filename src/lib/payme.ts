@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "./db";
+import { sql, ready } from "./db";
 import { getOrder, markOrderPaid, cancelOrder } from "./orders";
 import { payme, APP_URL, TICKET_PRICE_TIYIN } from "./config";
 
@@ -13,7 +13,6 @@ import { payme, APP_URL, TICKET_PRICE_TIYIN } from "./config";
 const ERR = {
   AUTH: -32504,
   METHOD: -32601,
-  PARSE: -32700,
   AMOUNT: -31001,
   TXN_NOT_FOUND: -31003,
   CANT_PERFORM: -31008,
@@ -40,8 +39,9 @@ interface PaymeRow {
   cancel_time: number;
 }
 
-function findTxn(id: string): PaymeRow | undefined {
-  return db().prepare(`SELECT * FROM payme_transactions WHERE paycom_id = ?`).get(id) as PaymeRow | undefined;
+async function findTxn(id: string): Promise<PaymeRow | undefined> {
+  const rows = await sql()<PaymeRow[]>`SELECT * FROM payme_transactions WHERE paycom_id = ${id}`;
+  return rows[0];
 }
 
 function rpcError(id: unknown, code: number, message: Msg, data?: string) {
@@ -66,18 +66,19 @@ export function verifyPaymeAuth(authHeader: string | null): boolean {
   return keys.includes(pass);
 }
 
-function checkOrderForAmount(orderId: string, amount: number) {
-  const order = getOrder(orderId);
+async function checkOrderForAmount(orderId: string, amount: number) {
+  const order = await getOrder(orderId);
   if (!order) return { error: ERR.ORDER_NOT_FOUND as number };
   if (order.amount * 100 !== amount) return { error: ERR.AMOUNT as number };
   return { order };
 }
 
-export function handlePaymeRpc(body: {
+export async function handlePaymeRpc(body: {
   id?: unknown;
   method?: string;
   params?: Record<string, unknown>;
 }) {
+  await ready();
   const id = body?.id ?? null;
   const method = body?.method;
   const params = (body?.params ?? {}) as Record<string, unknown>;
@@ -86,7 +87,7 @@ export function handlePaymeRpc(body: {
     case "CheckPerformTransaction": {
       const account = (params.account ?? {}) as Record<string, string>;
       const amount = Number(params.amount);
-      const chk = checkOrderForAmount(account.order_id, amount);
+      const chk = await checkOrderForAmount(account.order_id, amount);
       if (chk.error === ERR.ORDER_NOT_FOUND)
         return rpcError(id, ERR.ORDER_NOT_FOUND, m("Заказ не найден", "Buyurtma topilmadi", "Order not found"), "order_id");
       if (chk.error === ERR.AMOUNT)
@@ -100,14 +101,14 @@ export function handlePaymeRpc(body: {
       const paycomId = String(params.id);
       const time = Number(params.time);
 
-      const existing = findTxn(paycomId);
+      const existing = await findTxn(paycomId);
       if (existing) {
         if (existing.state !== STATE.CREATED)
           return rpcError(id, ERR.CANT_PERFORM, m("Невозможно выполнить операцию", "Amalni bajarib bo'lmaydi", "Unable to perform"));
         return rpcResult(id, { create_time: existing.create_time, transaction: existing.paycom_id, state: existing.state });
       }
 
-      const chk = checkOrderForAmount(account.order_id, amount);
+      const chk = await checkOrderForAmount(account.order_id, amount);
       if (chk.error === ERR.ORDER_NOT_FOUND)
         return rpcError(id, ERR.ORDER_NOT_FOUND, m("Заказ не найден", "Buyurtma topilmadi", "Order not found"), "order_id");
       if (chk.error === ERR.AMOUNT)
@@ -117,24 +118,20 @@ export function handlePaymeRpc(body: {
       if (order.status === "paid")
         return rpcError(id, ERR.CANT_PERFORM, m("Заказ уже оплачен", "Buyurtma allaqachon to'langan", "Order already paid"));
 
-      // Bir buyurtma uchun boshqa faol tranzaksiya bo'lsa — band
-      const active = db()
-        .prepare(`SELECT COUNT(*) c FROM payme_transactions WHERE order_id=? AND state=1`)
-        .get(order.id) as { c: number };
-      if (active.c > 0)
+      const active = await sql()<{ c: number }[]>`
+        SELECT COUNT(*)::int c FROM payme_transactions WHERE order_id=${order.id} AND state=1`;
+      if (active[0].c > 0)
         return rpcError(id, ERR.ORDER_BUSY, m("Заказ в процессе оплаты", "Buyurtma to'lov jarayonida", "Order is busy"));
 
-      db()
-        .prepare(
-          `INSERT INTO payme_transactions (paycom_id, order_id, amount, state, create_time) VALUES (?, ?, ?, 1, ?)`,
-        )
-        .run(paycomId, order.id, amount, time);
+      await sql()`
+        INSERT INTO payme_transactions (paycom_id, order_id, amount, state, create_time)
+        VALUES (${paycomId}, ${order.id}, ${amount}, 1, ${time})`;
       return rpcResult(id, { create_time: time, transaction: paycomId, state: STATE.CREATED });
     }
 
     case "PerformTransaction": {
       const paycomId = String(params.id);
-      const txn = findTxn(paycomId);
+      const txn = await findTxn(paycomId);
       if (!txn) return rpcError(id, ERR.TXN_NOT_FOUND, m("Транзакция не найдена", "Tranzaksiya topilmadi", "Transaction not found"));
       if (txn.state === STATE.PERFORMED)
         return rpcResult(id, { transaction: txn.paycom_id, perform_time: txn.perform_time, state: txn.state });
@@ -142,15 +139,15 @@ export function handlePaymeRpc(body: {
         return rpcError(id, ERR.CANT_PERFORM, m("Невозможно выполнить", "Bajarib bo'lmaydi", "Unable to perform"));
 
       const now = Date.now();
-      db().prepare(`UPDATE payme_transactions SET state=2, perform_time=? WHERE paycom_id=?`).run(now, paycomId);
-      markOrderPaid(txn.order_id, "payme", paycomId);
+      await sql()`UPDATE payme_transactions SET state=2, perform_time=${now} WHERE paycom_id=${paycomId}`;
+      await markOrderPaid(txn.order_id, "payme", paycomId);
       return rpcResult(id, { transaction: paycomId, perform_time: now, state: STATE.PERFORMED });
     }
 
     case "CancelTransaction": {
       const paycomId = String(params.id);
       const reason = params.reason != null ? Number(params.reason) : null;
-      const txn = findTxn(paycomId);
+      const txn = await findTxn(paycomId);
       if (!txn) return rpcError(id, ERR.TXN_NOT_FOUND, m("Транзакция не найдена", "Tranzaksiya topilmadi", "Transaction not found"));
 
       if (txn.state === STATE.CANCELED || txn.state === STATE.CANCELED_AFTER_PERFORM)
@@ -158,17 +155,16 @@ export function handlePaymeRpc(body: {
 
       const now = Date.now();
       const newState = txn.state === STATE.PERFORMED ? STATE.CANCELED_AFTER_PERFORM : STATE.CANCELED;
-      db()
-        .prepare(`UPDATE payme_transactions SET state=?, cancel_time=?, reason=? WHERE paycom_id=?`)
-        .run(newState, now, reason, paycomId);
-      // To'langan bo'lsa — buyurtmani bekor qilamiz
-      if (txn.state === STATE.PERFORMED) cancelOrder(txn.order_id);
+      await sql()`
+        UPDATE payme_transactions SET state=${newState}, cancel_time=${now}, reason=${reason}
+        WHERE paycom_id=${paycomId}`;
+      if (txn.state === STATE.PERFORMED) await cancelOrder(txn.order_id);
       return rpcResult(id, { transaction: paycomId, cancel_time: now, state: newState });
     }
 
     case "CheckTransaction": {
       const paycomId = String(params.id);
-      const txn = findTxn(paycomId);
+      const txn = await findTxn(paycomId);
       if (!txn) return rpcError(id, ERR.TXN_NOT_FOUND, m("Транзакция не найдена", "Tranzaksiya topilmadi", "Transaction not found"));
       return rpcResult(id, {
         create_time: txn.create_time,
@@ -183,9 +179,8 @@ export function handlePaymeRpc(body: {
     case "GetStatement": {
       const from = Number(params.from);
       const to = Number(params.to);
-      const rows = db()
-        .prepare(`SELECT * FROM payme_transactions WHERE create_time BETWEEN ? AND ? ORDER BY create_time ASC`)
-        .all(from, to) as PaymeRow[];
+      const rows = await sql()<PaymeRow[]>`
+        SELECT * FROM payme_transactions WHERE create_time BETWEEN ${from} AND ${to} ORDER BY create_time ASC`;
       return rpcResult(id, {
         transactions: rows.map((r) => ({
           id: r.paycom_id,

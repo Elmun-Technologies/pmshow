@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   if (!(await isAdmin())) return <AdminLogin />;
 
-  const s = stats();
-  const orders = listOrders(500);
+  const s = await stats();
+  const orders = await listOrders(500);
 
   return (
     <main className="container-x py-10">

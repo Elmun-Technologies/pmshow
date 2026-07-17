@@ -23,9 +23,9 @@ export async function POST(req: NextRequest) {
   }
   if (!body.orderId) return NextResponse.json({ error: "missing_order" }, { status: 400 });
 
-  const order = getOrder(body.orderId);
+  const order = await getOrder(body.orderId);
   if (!order) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const updated = markOrderPaid(order.id, "mock");
+  const updated = await markOrderPaid(order.id, "mock");
   return NextResponse.json({ id: updated?.id, status: updated?.status });
 }

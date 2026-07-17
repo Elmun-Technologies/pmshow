@@ -21,13 +21,13 @@ export async function POST(req: NextRequest) {
   const code = (body.code ?? "").trim();
   if (!code) return NextResponse.json({ error: "missing_code" }, { status: 400 });
 
-  const ticket = getTicketByCode(code);
+  const ticket = await getTicketByCode(code);
   if (!ticket) return NextResponse.json({ result: "not_found" });
 
-  const order = getOrder(ticket.order_id);
+  const order = await getOrder(ticket.order_id);
 
   if (body.mode === "use") {
-    const r = useTicket(code);
+    const r = await useTicket(code);
     if (r.ok) return NextResponse.json({ result: "ok", ticket: r.ticket, order });
     return NextResponse.json({ result: r.reason, ticket: r.ticket ?? ticket, order });
   }

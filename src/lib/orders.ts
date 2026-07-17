@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "./db";
+import { sql, ready } from "./db";
 import { newOrderId, newTicketCode, newTicketId } from "./ids";
 import { TICKET_PRICE_UZS } from "./config";
 
@@ -30,100 +30,108 @@ export interface Ticket {
   used_at: number | null;
 }
 
-export function createOrder(input: {
+export async function createOrder(input: {
   buyer_name: string;
   phone: string;
   email?: string | null;
   quantity: number;
-}): Order {
+}): Promise<Order> {
+  await ready();
+  const s = sql();
   const id = newOrderId();
   const unit = TICKET_PRICE_UZS;
   const amount = unit * input.quantity;
   const now = Date.now();
-  db()
-    .prepare(
-      `INSERT INTO orders (id, buyer_name, phone, email, quantity, unit_price, amount, currency, status, created_at)
-       VALUES (@id, @buyer_name, @phone, @email, @quantity, @unit_price, @amount, 'UZS', 'pending', @created_at)`,
-    )
-    .run({
-      id,
-      buyer_name: input.buyer_name,
-      phone: input.phone,
-      email: input.email ?? null,
-      quantity: input.quantity,
-      unit_price: unit,
-      amount,
-      created_at: now,
-    });
-  return getOrder(id)!;
+  const rows = await s<Order[]>`
+    INSERT INTO orders (id, buyer_name, phone, email, quantity, unit_price, amount, currency, status, created_at)
+    VALUES (${id}, ${input.buyer_name}, ${input.phone}, ${input.email ?? null}, ${input.quantity},
+            ${unit}, ${amount}, 'UZS', 'pending', ${now})
+    RETURNING *`;
+  return rows[0];
 }
 
-export function getOrder(id: string): Order | null {
-  const row = db().prepare(`SELECT * FROM orders WHERE id = ?`).get(id) as Order | undefined;
-  return row ?? null;
+export async function getOrder(id: string): Promise<Order | null> {
+  await ready();
+  const rows = await sql()<Order[]>`SELECT * FROM orders WHERE id = ${id}`;
+  return rows[0] ?? null;
 }
 
-export function listOrders(limit = 200): Order[] {
-  return db()
-    .prepare(`SELECT * FROM orders ORDER BY created_at DESC LIMIT ?`)
-    .all(limit) as Order[];
+export async function listOrders(limit = 200): Promise<Order[]> {
+  await ready();
+  return sql()<Order[]>`SELECT * FROM orders ORDER BY created_at DESC LIMIT ${limit}`;
 }
 
-export function getTickets(orderId: string): Ticket[] {
-  return db()
-    .prepare(`SELECT * FROM tickets WHERE order_id = ? ORDER BY seq ASC`)
-    .all(orderId) as Ticket[];
+export async function getTickets(orderId: string): Promise<Ticket[]> {
+  await ready();
+  return sql()<Ticket[]>`SELECT * FROM tickets WHERE order_id = ${orderId} ORDER BY seq ASC`;
 }
 
-export function getTicketByCode(code: string): Ticket | null {
-  const row = db().prepare(`SELECT * FROM tickets WHERE code = ?`).get(code) as Ticket | undefined;
-  return row ?? null;
+export async function getTicketByCode(code: string): Promise<Ticket | null> {
+  await ready();
+  const rows = await sql()<Ticket[]>`SELECT * FROM tickets WHERE code = ${code}`;
+  return rows[0] ?? null;
 }
 
 /**
  * Buyurtmani to'langan deb belgilash va biletlarni yaratish (idempotent).
  * Payme/Click/mock to'lov tasdiqlangach chaqiriladi.
  */
-export function markOrderPaid(orderId: string, provider: string, providerTxn?: string): Order | null {
-  const database = db();
-  const tx = database.transaction((oid: string) => {
-    const order = getOrder(oid);
+export async function markOrderPaid(
+  orderId: string,
+  provider: string,
+  providerTxn?: string,
+): Promise<Order | null> {
+  await ready();
+  const s = sql();
+  return s.begin(async (tx) => {
+    const found = await tx<Order[]>`SELECT * FROM orders WHERE id = ${orderId} FOR UPDATE`;
+    const order = found[0];
     if (!order) return null;
+
     if (order.status !== "paid") {
-      database
-        .prepare(`UPDATE orders SET status='paid', provider=?, provider_txn=?, paid_at=? WHERE id=?`)
-        .run(provider, providerTxn ?? null, Date.now(), oid);
+      await tx`UPDATE orders SET status='paid', provider=${provider},
+               provider_txn=${providerTxn ?? null}, paid_at=${Date.now()} WHERE id=${orderId}`;
     }
-    // Biletlar hali yaratilmagan bo'lsa — yarat
-    const existing = database
-      .prepare(`SELECT COUNT(*) AS c FROM tickets WHERE order_id = ?`)
-      .get(oid) as { c: number };
-    if (existing.c === 0) {
-      const insert = database.prepare(
-        `INSERT INTO tickets (id, order_id, code, seq, status) VALUES (?, ?, ?, ?, 'valid')`,
-      );
+
+    const cnt = await tx<{ c: number }[]>`SELECT COUNT(*)::int AS c FROM tickets WHERE order_id = ${orderId}`;
+    if (cnt[0].c === 0) {
       for (let i = 1; i <= order.quantity; i++) {
-        insert.run(newTicketId(), oid, newTicketCode(), i);
+        await tx`INSERT INTO tickets (id, order_id, code, seq, status)
+                 VALUES (${newTicketId()}, ${orderId}, ${newTicketCode()}, ${i}, 'valid')`;
       }
     }
-    return getOrder(oid);
-  });
-  return tx(orderId);
+
+    const updated = await tx<Order[]>`SELECT * FROM orders WHERE id = ${orderId}`;
+    return updated[0];
+  }) as Promise<Order | null>;
 }
 
-export function cancelOrder(orderId: string): void {
-  db().prepare(`UPDATE orders SET status='canceled' WHERE id=? AND status!='paid'`).run(orderId);
+export async function cancelOrder(orderId: string): Promise<void> {
+  await ready();
+  await sql()`UPDATE orders SET status='canceled' WHERE id=${orderId} AND status!='paid'`;
 }
 
 /** Biletni kirishda "ishlatilgan" deb belgilash. */
-export function useTicket(code: string): { ok: boolean; reason?: string; ticket?: Ticket; order?: Order } {
-  const ticket = getTicketByCode(code);
+export async function useTicket(
+  code: string,
+): Promise<{ ok: boolean; reason?: string; ticket?: Ticket; order?: Order }> {
+  const ticket = await getTicketByCode(code);
   if (!ticket) return { ok: false, reason: "not_found" };
-  const order = getOrder(ticket.order_id);
-  if (!order || order.status !== "paid") return { ok: false, reason: "not_paid", ticket, order: order ?? undefined };
+  const order = await getOrder(ticket.order_id);
+  if (!order || order.status !== "paid")
+    return { ok: false, reason: "not_paid", ticket, order: order ?? undefined };
   if (ticket.status === "used") return { ok: false, reason: "already_used", ticket, order };
-  db().prepare(`UPDATE tickets SET status='used', used_at=? WHERE id=?`).run(Date.now(), ticket.id);
-  return { ok: true, ticket: { ...ticket, status: "used", used_at: Date.now() }, order };
+
+  const now = Date.now();
+  const updated = await sql()<Ticket[]>`
+    UPDATE tickets SET status='used', used_at=${now}
+    WHERE id=${ticket.id} AND status='valid' RETURNING *`;
+  if (updated.length === 0) {
+    // Poyga holati: kimdir allaqachon ishlatgan
+    const fresh = await getTicketByCode(code);
+    return { ok: false, reason: "already_used", ticket: fresh ?? ticket, order };
+  }
+  return { ok: true, ticket: updated[0], order };
 }
 
 export interface Stats {
@@ -134,12 +142,17 @@ export interface Stats {
   revenue: number;
 }
 
-export function stats(): Stats {
-  const d = db();
-  const paid = (d.prepare(`SELECT COUNT(*) c FROM orders WHERE status='paid'`).get() as { c: number }).c;
-  const pending = (d.prepare(`SELECT COUNT(*) c FROM orders WHERE status='pending'`).get() as { c: number }).c;
-  const sold = (d.prepare(`SELECT COUNT(*) c FROM tickets`).get() as { c: number }).c;
-  const used = (d.prepare(`SELECT COUNT(*) c FROM tickets WHERE status='used'`).get() as { c: number }).c;
-  const revenue = (d.prepare(`SELECT COALESCE(SUM(amount),0) s FROM orders WHERE status='paid'`).get() as { s: number }).s;
-  return { orders_paid: paid, orders_pending: pending, tickets_sold: sold, tickets_used: used, revenue };
+export async function stats(): Promise<Stats> {
+  await ready();
+  const s = sql();
+  const rows = await s<
+    { orders_paid: number; orders_pending: number; tickets_sold: number; tickets_used: number; revenue: number }[]
+  >`
+    SELECT
+      (SELECT COUNT(*)::int FROM orders WHERE status='paid')     AS orders_paid,
+      (SELECT COUNT(*)::int FROM orders WHERE status='pending')  AS orders_pending,
+      (SELECT COUNT(*)::int FROM tickets)                        AS tickets_sold,
+      (SELECT COUNT(*)::int FROM tickets WHERE status='used')    AS tickets_used,
+      (SELECT COALESCE(SUM(amount),0)::bigint FROM orders WHERE status='paid') AS revenue`;
+  return rows[0];
 }

@@ -1,71 +1,106 @@
 import "server-only";
-import path from "node:path";
-import fs from "node:fs";
-import Database from "better-sqlite3";
+import postgres from "postgres";
+import { DATABASE_URL } from "./config";
 
 /**
- * Mahalliy SQLite bazasi. Bitta fayl — `data/pmshow.db`.
- * Payme/Click webhook'lari va admin panel shu bazada ishlaydi.
- * Keyinchalik Postgres/Supabase'ga ko'chirish uchun barcha SQL shu faylda saqlangan.
+ * Postgres ulanishi (postgres.js). Vercel/Neon/Supabase/har qanday Postgres bilan
+ * ishlaydi. Ulanish satri DATABASE_URL yoki POSTGRES_URL orqali beriladi.
+ *
+ * Barcha jadval sxemasi shu faylda (migratsiya). Ilova birinchi so'rovda avtomatik
+ * jadvallarni yaratadi.
  */
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = process.env.DATABASE_FILE ?? path.join(DATA_DIR, "pmshow.db");
+let _sql: ReturnType<typeof postgres> | null = null;
 
-let _db: Database.Database | null = null;
-
-export function db(): Database.Database {
-  if (_db) return _db;
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-
-  const database = new Database(DB_PATH);
-  database.pragma("journal_mode = WAL");
-  database.pragma("foreign_keys = ON");
-  migrate(database);
-  _db = database;
-  return database;
+export function sql(): ReturnType<typeof postgres> {
+  if (_sql) return _sql;
+  if (!DATABASE_URL) {
+    throw new Error(
+      "DATABASE_URL o'rnatilmagan. Postgres ulanish satrini (Vercel Postgres/Neon/Supabase) qo'shing.",
+    );
+  }
+  _sql = postgres(DATABASE_URL, {
+    // Serverless muhitda ulanishlarni kam ushlab turamiz.
+    max: Number(process.env.PG_POOL_MAX ?? 5),
+    idle_timeout: 20,
+    connect_timeout: 15,
+    prepare: false, // pgbouncer (pooled) rejimga moslik uchun
+    ssl: sslOption(DATABASE_URL),
+    types: {
+      // BIGINT (int8) ni JS number sifatida qaytaramiz (qiymatlar xavfsiz oraliqda).
+      bigint: {
+        to: 20,
+        from: [20],
+        serialize: (x: number) => String(x),
+        parse: (x: string) => Number(x),
+      },
+    },
+  });
+  return _sql;
 }
 
-function migrate(d: Database.Database) {
-  d.exec(`
+function sslOption(url: string): "require" | false {
+  // Mahalliy ulanish uchun SSL kerak emas; bulut Postgres uchun kerak.
+  if (/localhost|127\.0\.0\.1/.test(url)) return false;
+  if (/[?&]sslmode=disable/.test(url)) return false;
+  return "require";
+}
+
+let _migrated: Promise<void> | null = null;
+
+/** Jadvallarni yaratadi (bir marta). Har bir DB amalidan oldin chaqiriladi. */
+export function ready(): Promise<void> {
+  if (_migrated) return _migrated;
+  _migrated = migrate();
+  return _migrated;
+}
+
+async function migrate(): Promise<void> {
+  const s = sql();
+  // Advisory lock — serverless muhitda bir nechta instans bir vaqtda migratsiya
+  // qilishining oldini oladi (barchasi navbat bilan bajaradi).
+  await s.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(918273645)`;
+    await tx.unsafe(`
     CREATE TABLE IF NOT EXISTS orders (
       id            TEXT PRIMARY KEY,
       buyer_name    TEXT NOT NULL,
       phone         TEXT NOT NULL,
       email         TEXT,
       quantity      INTEGER NOT NULL,
-      unit_price    INTEGER NOT NULL,       -- so'mda
-      amount        INTEGER NOT NULL,       -- jami so'mda
+      unit_price    BIGINT NOT NULL,
+      amount        BIGINT NOT NULL,
       currency      TEXT NOT NULL DEFAULT 'UZS',
-      status        TEXT NOT NULL DEFAULT 'pending', -- pending | paid | canceled
-      provider      TEXT,                   -- payme | click | mock
+      status        TEXT NOT NULL DEFAULT 'pending',
+      provider      TEXT,
       provider_txn  TEXT,
-      created_at    INTEGER NOT NULL,
-      paid_at       INTEGER
+      created_at    BIGINT NOT NULL,
+      paid_at       BIGINT
     );
 
     CREATE TABLE IF NOT EXISTS tickets (
       id         TEXT PRIMARY KEY,
       order_id   TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-      code       TEXT NOT NULL UNIQUE,       -- QR ichidagi noyob kod
-      seq        INTEGER NOT NULL,           -- buyurtma ichidagi tartib raqami
-      status     TEXT NOT NULL DEFAULT 'valid', -- valid | used
-      used_at    INTEGER
+      code       TEXT NOT NULL UNIQUE,
+      seq        INTEGER NOT NULL,
+      status     TEXT NOT NULL DEFAULT 'valid',
+      used_at    BIGINT
     );
 
     CREATE TABLE IF NOT EXISTS payme_transactions (
-      paycom_id   TEXT PRIMARY KEY,          -- Payme transaction id
-      order_id    TEXT NOT NULL REFERENCES orders(id),
-      amount      INTEGER NOT NULL,          -- tiyinda
-      state       INTEGER NOT NULL,          -- 1 created, 2 performed, -1/-2 canceled
-      reason      INTEGER,
-      create_time INTEGER NOT NULL,
-      perform_time INTEGER NOT NULL DEFAULT 0,
-      cancel_time  INTEGER NOT NULL DEFAULT 0
+      paycom_id    TEXT PRIMARY KEY,
+      order_id     TEXT NOT NULL REFERENCES orders(id),
+      amount       BIGINT NOT NULL,
+      state        INTEGER NOT NULL,
+      reason       INTEGER,
+      create_time  BIGINT NOT NULL,
+      perform_time BIGINT NOT NULL DEFAULT 0,
+      cancel_time  BIGINT NOT NULL DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_tickets_order ON tickets(order_id);
     CREATE INDEX IF NOT EXISTS idx_payme_order ON payme_transactions(order_id);
     CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
-  `);
+    `);
+  });
 }

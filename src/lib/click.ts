@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { db } from "./db";
+import { sql, ready } from "./db";
 import { getOrder, markOrderPaid } from "./orders";
 import { click, APP_URL } from "./config";
 
@@ -54,13 +54,13 @@ function verifySign(r: ClickRequest, isComplete: boolean): boolean {
   return md5(base) === r.sign_string;
 }
 
-export function handleClickPrepare(r: ClickRequest) {
+export async function handleClickPrepare(r: ClickRequest) {
+  await ready();
   if (String(r.action) !== String(ACTION.PREPARE))
     return { error: E.ACTION_NOT_FOUND, error_note: "Invalid action" };
-  if (!verifySign(r, false))
-    return { error: E.SIGN_FAILED, error_note: "Sign check failed" };
+  if (!verifySign(r, false)) return { error: E.SIGN_FAILED, error_note: "Sign check failed" };
 
-  const order = getOrder(r.merchant_trans_id);
+  const order = await getOrder(r.merchant_trans_id);
   if (!order) return { error: E.NOT_FOUND, error_note: "Order not found" };
   if (order.status === "paid") return { error: E.ALREADY_PAID, error_note: "Already paid" };
   if (Math.round(Number(r.amount)) !== order.amount)
@@ -68,7 +68,7 @@ export function handleClickPrepare(r: ClickRequest) {
 
   // merchant_prepare_id — Complete bosqichida qaytariladi. Order'ga bog'lab saqlaymiz.
   const prepareId = String(Date.now());
-  db().prepare(`UPDATE orders SET provider='click', provider_txn=? WHERE id=?`).run(prepareId, order.id);
+  await sql()`UPDATE orders SET provider='click', provider_txn=${prepareId} WHERE id=${order.id}`;
 
   return {
     click_trans_id: r.click_trans_id,
@@ -79,16 +79,15 @@ export function handleClickPrepare(r: ClickRequest) {
   };
 }
 
-export function handleClickComplete(r: ClickRequest) {
+export async function handleClickComplete(r: ClickRequest) {
+  await ready();
   if (String(r.action) !== String(ACTION.COMPLETE))
     return { error: E.ACTION_NOT_FOUND, error_note: "Invalid action" };
-  if (!verifySign(r, true))
-    return { error: E.SIGN_FAILED, error_note: "Sign check failed" };
+  if (!verifySign(r, true)) return { error: E.SIGN_FAILED, error_note: "Sign check failed" };
 
-  const order = getOrder(r.merchant_trans_id);
+  const order = await getOrder(r.merchant_trans_id);
   if (!order) return { error: E.NOT_FOUND, error_note: "Order not found" };
 
-  // Click o'z tomonidan xatoni bildirsa (masalan bekor qilingan)
   if (r.error && Number(r.error) < 0)
     return { error: E.TXN_CANCELED, error_note: "Transaction canceled" };
 
@@ -98,7 +97,7 @@ export function handleClickComplete(r: ClickRequest) {
     return { error: E.BAD_AMOUNT, error_note: "Incorrect amount" };
 
   if (order.status !== "paid") {
-    markOrderPaid(order.id, "click", r.click_trans_id);
+    await markOrderPaid(order.id, "click", r.click_trans_id);
   }
 
   return {

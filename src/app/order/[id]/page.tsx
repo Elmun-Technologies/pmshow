@@ -19,11 +19,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const lang = await getLang();
   const tr = translator(lang);
-  const order = getOrder(id);
+  const order = await getOrder(id);
   if (!order) notFound();
 
   const paid = order.status === "paid";
-  const tickets = paid ? getTickets(order.id) : [];
+  const tickets = paid ? await getTickets(order.id) : [];
   const qrs = await Promise.all(tickets.map((t) => qrDataUrl(t.code)));
 
   const paymeUrl = payme.configured ? paymeCheckoutUrl(order.id, order.amount, lang) : null;

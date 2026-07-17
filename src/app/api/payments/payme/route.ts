@@ -21,6 +21,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const result = handlePaymeRpc(body);
+  const result = await handlePaymeRpc(body);
   return NextResponse.json(result);
 }

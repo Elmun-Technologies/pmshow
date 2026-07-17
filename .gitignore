@@ -10,11 +10,6 @@
 # production
 /build
 
-# data (local sqlite database + generated files)
-/data/*.db
-/data/*.db-shm
-/data/*.db-wal
-
 # env
 .env
 .env.local

@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // better-sqlite3 is a native module and must not be bundled by webpack.
-  serverExternalPackages: ["better-sqlite3"],
+  // postgres.js должен запускаться только на сервере (Node runtime).
+  serverExternalPackages: ["postgres"],
 };
 
 export default nextConfig;

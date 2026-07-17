@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "validation", details: parsed.error.flatten() }, { status: 422 });
   }
 
-  const order = createOrder({
+  const order = await createOrder({
     buyer_name: parsed.data.buyer_name,
     phone: parsed.data.phone,
     email: parsed.data.email ?? null,

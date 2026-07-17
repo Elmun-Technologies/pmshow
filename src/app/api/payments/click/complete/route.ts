@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const r = await parseClickRequest(req);
-  return NextResponse.json(handleClickComplete(r));
+  return NextResponse.json(await handleClickComplete(r));
 }

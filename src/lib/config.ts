@@ -2,6 +2,13 @@
  * Markazlashgan konfiguratsiya. Barcha muhit o'zgaruvchilari shu yerda o'qiladi.
  */
 
+/** Postgres ulanish satri. Vercel Postgres → POSTGRES_URL, Neon/Supabase → DATABASE_URL. */
+export const DATABASE_URL =
+  process.env.DATABASE_URL ??
+  process.env.POSTGRES_URL ??
+  process.env.POSTGRES_PRISMA_URL ??
+  "";
+
 export const TICKET_PRICE_UZS = Number(process.env.TICKET_PRICE_UZS ?? 120000);
 
 /** Payme summani tiyinda kutadi (1 so'm = 100 tiyin). */
