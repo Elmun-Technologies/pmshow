@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(225, 29, 42, 0.18), transparent 60%),
+    radial-gradient(900px 500px at 0% 10%, rgba(60, 60, 120, 0.12), transparent 55%),
+    #0a0a0f;
+  color: #f4f4f6;
+  min-height: 100vh;
+}
+
+.container-x {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition;
+}
+.btn-primary {
+  @apply bg-brand text-white hover:bg-brand-dark shadow-lg shadow-brand/25;
+}
+.btn-outline {
+  @apply border border-ink-border bg-ink-card/60 text-white hover:border-brand/60 hover:bg-ink-card;
+}
+
+.card {
+  @apply rounded-2xl border border-ink-border bg-ink-card/70 backdrop-blur;
+}
+
+.input {
+  @apply w-full rounded-xl border border-ink-border bg-ink-soft px-4 py-3 text-white outline-none transition placeholder:text-white/35 focus:border-brand/70 focus:ring-2 focus:ring-brand/25;
+}
+.label {
+  @apply mb-1.5 block text-sm font-medium text-white/70;
+}
+
+/* Chop etishda faqat biletlar ko'rinsin */
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-clean {
+    border-color: #ddd !important;
+    background: #fff !important;
+  }
+}
