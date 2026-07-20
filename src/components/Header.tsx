@@ -18,8 +18,7 @@ export default function Header({ lang }: { lang: Lang }) {
         </Link>
 
         <nav className="hidden items-center gap-7 text-sm text-white/65 md:flex">
-          <a href="/#about" className="transition hover:text-gold">{tr("nav.about")}</a>
-          <a href="/#program" className="transition hover:text-gold">{tr("nav.program")}</a>
+          <a href="/#experience" className="transition hover:text-gold">{tr("nav.experience")}</a>
           <a href="/#gallery" className="transition hover:text-gold">{tr("nav.gallery")}</a>
           <a href="/#faq" className="transition hover:text-gold">{tr("nav.faq")}</a>
         </nav>
