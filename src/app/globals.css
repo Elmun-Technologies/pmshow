@@ -11,43 +11,65 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(225, 29, 42, 0.18), transparent 60%),
-    radial-gradient(900px 500px at 0% 10%, rgba(60, 60, 120, 0.12), transparent 55%),
-    #0a0a0f;
-  color: #f4f4f6;
+  background: #0c0c11;
+  color: #f2f2f4;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
 }
 
 .container-x {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1180px;
   margin-inline: auto;
   padding-inline: 1.25rem;
 }
 
+/* Serif sarlavhalar */
+.font-display {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+/* Bo'lim ustidagi oltin yorliq */
+.eyebrow {
+  @apply text-xs font-semibold uppercase tracking-[0.22em] text-gold;
+}
+
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition-all;
 }
 .btn-primary {
-  @apply bg-brand text-white hover:bg-brand-dark shadow-lg shadow-brand/25;
+  @apply bg-gold text-ink hover:bg-gold-light;
+  box-shadow: 0 10px 30px -10px rgba(201, 162, 75, 0.5);
 }
 .btn-outline {
-  @apply border border-ink-border bg-ink-card/60 text-white hover:border-brand/60 hover:bg-ink-card;
+  @apply border border-gold/45 bg-transparent text-gold hover:bg-gold/10;
+}
+.btn-ghost {
+  @apply border border-ink-border bg-ink-card/60 text-white hover:border-gold/40;
 }
 
 .card {
-  @apply rounded-2xl border border-ink-border bg-ink-card/70 backdrop-blur;
+  @apply rounded-2xl border border-ink-border bg-ink-card;
+}
+
+/* Oltin doiradagi ikonka */
+.icon-ring {
+  @apply grid place-items-center rounded-full border-2 border-gold/60 text-gold;
 }
 
 .input {
-  @apply w-full rounded-xl border border-ink-border bg-ink-soft px-4 py-3 text-white outline-none transition placeholder:text-white/35 focus:border-brand/70 focus:ring-2 focus:ring-brand/25;
+  @apply w-full rounded-xl border border-ink-border bg-ink-soft px-4 py-3 text-white outline-none transition placeholder:text-white/30 focus:border-gold/70 focus:ring-2 focus:ring-gold/20;
 }
 .label {
-  @apply mb-1.5 block text-sm font-medium text-white/70;
+  @apply mb-1.5 block text-sm font-medium text-white/65;
 }
 
-/* Chop etishda faqat biletlar ko'rinsin */
+/* Oltin pill */
+.pill {
+  @apply inline-flex items-center rounded-full border border-gold/50 px-4 py-1.5 text-sm font-semibold text-gold;
+}
+
+/* Chop etishda faqat biletlar */
 @media print {
   body {
     background: #fff !important;

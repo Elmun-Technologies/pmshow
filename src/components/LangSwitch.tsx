@@ -26,7 +26,7 @@ export default function LangSwitch({ current }: { current: Lang }) {
           key={l.code}
           onClick={() => set(l.code)}
           className={`px-3 py-1.5 font-semibold transition ${
-            current === l.code ? "bg-brand text-white" : "bg-transparent text-white/60 hover:text-white"
+            current === l.code ? "bg-gold text-ink" : "bg-transparent text-white/55 hover:text-white"
           }`}
         >
           {l.label}

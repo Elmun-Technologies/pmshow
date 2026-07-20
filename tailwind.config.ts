@@ -5,29 +5,45 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        brand: {
-          DEFAULT: "#e11d2a",
-          dark: "#b3121d",
-          light: "#ff3344",
+        // Oltin — asosiy urg'u rangi (prezentatsiya uslubi)
+        gold: {
+          DEFAULT: "#c9a24b",
+          light: "#e4c77e",
+          soft: "#d9bc77",
+          dark: "#a8842f",
         },
+        // "brand" = gold (mavjud klasslar bilan moslik uchun)
+        brand: {
+          DEFAULT: "#c9a24b",
+          light: "#e4c77e",
+          dark: "#a8842f",
+        },
+        // Qora-navy fon va yuzalar
         ink: {
-          DEFAULT: "#0a0a0f",
-          soft: "#14141c",
-          card: "#1b1b26",
-          border: "#2a2a38",
+          DEFAULT: "#0c0c11",
+          soft: "#101017",
+          card: "#16161f",
+          raise: "#1c1c27",
+          border: "#2a2a36",
         },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
       },
       keyframes: {
         "fade-up": {
-          "0%": { opacity: "0", transform: "translateY(16px)" },
+          "0%": { opacity: "0", transform: "translateY(18px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        "fade-in": {
+          "0%": { opacity: "0" },
+          "100%": { opacity: "1" },
         },
       },
       animation: {
-        "fade-up": "fade-up 0.6s ease-out both",
+        "fade-up": "fade-up 0.7s cubic-bezier(0.16,1,0.3,1) both",
+        "fade-in": "fade-in 1s ease-out both",
       },
     },
   },

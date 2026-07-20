@@ -41,7 +41,7 @@ export default function CheckoutForm({ lang, unitPrice }: { lang: Lang; unitPric
 
   return (
     <form onSubmit={submit} className="card p-6 sm:p-8">
-      <h3 className="text-2xl font-bold">{tr("buy.title")}</h3>
+      <h3 className="font-display text-2xl font-bold">{tr("buy.title")}</h3>
       <p className="mt-1 text-sm text-white/60">{tr("buy.subtitle")}</p>
 
       <div className="mt-6 space-y-4">
@@ -76,9 +76,9 @@ export default function CheckoutForm({ lang, unitPrice }: { lang: Lang; unitPric
         </div>
       </div>
 
-      <div className="mt-6 flex items-center justify-between rounded-xl border border-ink-border bg-ink-soft px-4 py-3">
+      <div className="mt-6 flex items-center justify-between rounded-xl border border-gold/30 bg-gold/5 px-4 py-3">
         <span className="text-sm text-white/60">{tr("buy.total")}</span>
-        <span className="text-2xl font-black text-brand-light">{formatSom(total)} <span className="text-base text-white/60">{tr("common.currency")}</span></span>
+        <span className="font-display text-2xl font-black text-gold">{formatSom(total)} <span className="text-base font-sans text-white/60">{tr("common.currency")}</span></span>
       </div>
 
       {error && <p className="mt-3 rounded-lg bg-brand/15 px-3 py-2 text-sm text-brand-light">{error}</p>}

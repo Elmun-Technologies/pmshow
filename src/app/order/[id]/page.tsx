@@ -44,8 +44,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
         <div className="mt-4 flex items-center justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-widest text-white/40">{tr("pay.order_no")}</div>
-            <div className="text-2xl font-black">{order.id}</div>
+            <div className="text-xs uppercase tracking-widest text-gold">{tr("pay.order_no")}</div>
+            <div className="font-display text-2xl font-black">{order.id}</div>
           </div>
           <StatusBadge status={order.status} lang={lang} />
         </div>
@@ -92,13 +92,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               {tickets.map((ticket, i) => (
                 <div key={ticket.id} className="card print-clean overflow-hidden">
-                  <div className="flex items-center justify-between bg-gradient-to-r from-brand to-brand-dark px-5 py-3 text-white">
+                  <div className="flex items-center justify-between bg-gradient-to-r from-gold to-gold-dark px-5 py-3 text-ink">
                     <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-widest opacity-80">E-TICKET</div>
-                      <div className="text-sm font-black">PROMOTORS SHOW 2026</div>
+                      <div className="text-[10px] font-semibold uppercase tracking-widest opacity-75">E-TICKET</div>
+                      <div className="font-display text-sm font-black">PROMOTORS SHOW 2026</div>
                     </div>
                     <div className="text-right text-xs">
-                      <div className="opacity-80">{tr("order.ticket")}</div>
+                      <div className="opacity-75">{tr("order.ticket")}</div>
                       <div className="font-bold">{ticket.seq}/{order.quantity}</div>
                     </div>
                   </div>
